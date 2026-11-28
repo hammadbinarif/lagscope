@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LagScope</title>
+<style>
+:root{
+  --bg:#f4f6f9;--panel:#fff;--panel2:#eef1f5;--text:#151a22;--muted:#5f6876;--faint:#8a93a1;--border:#e1e5eb;
+  --accent:#2f6fec;--accent-weak:rgba(47,111,236,.12);--ok:#16884a;--ok-weak:rgba(22,136,74,.12);
+  --warn:#b86e00;--warn-weak:rgba(214,140,0,.15);--bad:#d33a3c;--bad-weak:rgba(211,58,60,.13);--mem:#7c4ddb;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1015;--panel:#161920;--panel2:#1e222b;--text:#e6e9ef;--muted:#9aa3b2;--faint:#6b7483;--border:#272c36;
+  --accent:#6b97ff;--accent-weak:rgba(107,151,255,.16);--ok:#43c47c;--ok-weak:rgba(67,196,124,.14);
+  --warn:#f2a93b;--warn-weak:rgba(242,169,59,.15);--bad:#ff6264;--bad-weak:rgba(255,98,100,.16);--mem:#a98bff;
+  --shadow:none;color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0e1015;--panel:#161920;--panel2:#1e222b;--text:#e6e9ef;--muted:#9aa3b2;--faint:#6b7483;--border:#272c36;
+  --accent:#6b97ff;--accent-weak:rgba(107,151,255,.16);--ok:#43c47c;--ok-weak:rgba(67,196,124,.14);
+  --warn:#f2a93b;--warn-weak:rgba(242,169,59,.15);--bad:#ff6264;--bad-weak:rgba(255,98,100,.16);--mem:#a98bff;
+  --shadow:none;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit}
+.wrap{max-width:1440px;margin:0 auto;padding:12px 16px 32px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}
+h2{font-size:13px;font-weight:600;margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.muted{color:var(--muted)} .faint{color:var(--faint)}
+[hidden]{display:none!important}
+
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 0 12px}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.logo{width:22px;height:22px;border-radius:6px;background:var(--accent);display:grid;place-items:center}
+.logo svg{width:14px;height:14px}
+.status{display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;font-weight:600;font-size:13px;min-width:0}
+.status span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.status.ok{background:var(--ok-weak);color:var(--ok)}
+.status.warn{background:var(--warn-weak);color:var(--warn)}
+.status.bad{background:var(--bad-weak);color:var(--bad)}
+.status.bad .dot{animation:pulse 1s infinite}
+.status.info{background:var(--accent-weak);color:var(--accent)}
+.status.off{background:var(--panel2);color:var(--muted)}
+@keyframes pulse{50%{opacity:.3}}
+.spacer{flex:1}
+.btn{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:5px 10px;cursor:pointer;font-size:13px}
+.btn:hover{background:var(--panel2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{padding:3px 8px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.banner{background:var(--warn-weak);color:var(--text);border:1px solid var(--warn);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px}
+.meter{padding:12px 14px;position:relative;overflow:hidden}
+.meter .lbl{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);font-weight:600}
+.meter .val{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-top:2px;min-height:38px}
+.meter .val small{font-size:14px;font-weight:500;color:var(--muted);margin-left:3px}
+.meter .sub{font-size:12px;color:var(--muted);min-height:18px}
+.meter canvas{width:100%;height:36px;display:block;margin-top:6px}
+.pill{font-size:11px;padding:1px 7px;border-radius:99px;font-weight:600}
+.pill.ok{background:var(--ok-weak);color:var(--ok)} .pill.warn{background:var(--warn-weak);color:var(--warn)} .pill.bad{background:var(--bad-weak);color:var(--bad)}
+
+.timeline{padding:12px 14px;margin-bottom:12px}
+.tl-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tl-box{position:relative}
+#timeline{width:100%;height:150px;display:block;cursor:crosshair;touch-action:none}
+#tip{position:absolute;pointer-events:none;background:var(--text);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-100%);top:0;display:none;z-index:2}
+.events{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ev{display:flex;align-items:center;gap:6px;font-size:12px;border:1px solid var(--border);background:var(--panel2);border-radius:99px;padding:3px 10px;cursor:pointer;max-width:100%}
+.ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev:hover{border-color:var(--bad)}
+.ev b{color:var(--bad);font-weight:600;white-space:nowrap}
+.ev.active{border-color:var(--accent);background:var(--accent-weak)}
+.rewind{display:flex;gap:6px;align-items:center}
+
+.grid{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}
+@media (min-width:1000px){.grid{grid-template-columns:1.5fr 1fr}}
+.panel-pad{padding:12px 14px}
+.suspects{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sus{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:10px 12px;border-radius:8px;background:var(--panel2);border-left:3px solid var(--faint)}
+.sus.high{border-left-color:var(--bad)} .sus.med{border-left-color:var(--warn)} .sus.low{border-left-color:var(--accent)}
+.sus .rank{font-weight:700;color:var(--faint);font-size:13px;width:14px;padding-top:1px}
+.sus .t{font-weight:600}
+.sus .why{font-size:13px;color:var(--muted);margin-top:2px}
+.sus .why div::before{content:"→ ";color:var(--faint)}
+.sus .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:600px){.sus{grid-template-columns:auto 1fr}.sus .acts{grid-column:2;justify-content:flex-start}}
+.healthy{padding:18px;text-align:center;color:var(--ok);font-weight:600}
+
+.membar{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:12px 0 8px;background:var(--panel2)}
+.membar i{display:block;height:100%}
+.memleg{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 16px;font-size:12px}
+.memleg span{display:flex;justify-content:space-between;color:var(--muted)}
+.memleg span b{color:var(--text);font-weight:600}
+.memleg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-top:1px solid var(--border)}
+.kv:first-of-type{margin-top:10px}
+.commitbar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin:4px 0 2px}
+.commitbar i{display:block;height:100%;background:var(--mem)}
+.topmem{margin-top:12px}
+.topmem .r{display:grid;grid-template-columns:minmax(0,150px) 1fr 64px;gap:8px;align-items:center;font-size:12px;padding:2px 0}
+.topmem .r .b{height:6px;border-radius:3px;background:var(--mem);opacity:.75}
+.topmem .r span:last-child{text-align:right}
+
+.procs{overflow:hidden}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--border)}
+.search{flex:1;min-width:180px;max-width:360px;border:1px solid var(--border);background:var(--panel2);border-radius:7px;padding:6px 10px;color:var(--text);font:inherit}
+.search:focus{outline:2px solid var(--accent-weak);border-color:var(--accent)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+.kbd{font-size:11px;color:var(--faint)}
+.kbd kbd{font:inherit;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel2)}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th{font-size:12px;font-weight:600;color:var(--muted);text-align:right;padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;white-space:nowrap;background:var(--panel)}
+th:first-child{text-align:left}
+th.sorted{color:var(--text)}
+th .arr{font-size:10px;margin-left:3px}
+td{padding:5px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+td.name{text-align:left;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+tbody tr:hover{background:var(--panel2)}
+tr.sel{background:var(--accent-weak)!important}
+tr.child td.name{padding-left:42px}
+tr.child{font-size:13px}
+tr.suspended{opacity:.55}
+.caret{border:0;background:none;width:18px;padding:0;cursor:pointer;color:var(--faint);transition:transform .15s}
+.caret.open{transform:rotate(90deg)}
+.ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;font-size:11px;font-weight:700;color:#fff;margin:0 8px 0 2px;vertical-align:middle}
+.cnt{font-size:11px;color:var(--muted);background:var(--panel2);border-radius:99px;padding:0 6px;margin-left:6px}
+.ttl{color:var(--muted);margin-left:6px}
+.badge{font-size:10.5px;font-weight:600;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+.badge.susp{background:var(--warn-weak);color:var(--warn)}
+.badge.crit{background:var(--panel2);color:var(--muted)}
+.badge.prio{background:var(--accent-weak);color:var(--accent)}
+.cpucell{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.cpubar{width:54px;height:6px;background:var(--panel2);border-radius:3px;overflow:hidden}
+.cpubar i{display:block;height:100%;background:var(--accent)}
+.cpucell.hot .cpubar i{background:var(--bad)} .cpucell.hot span{color:var(--bad);font-weight:600}
+.up{color:var(--bad);font-weight:600} .down{color:var(--ok)}
+.more{border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 8px;border-radius:5px;font-size:16px;line-height:1}
+.more:hover{background:var(--border);color:var(--text)}
+svg.spark{display:block;margin-left:auto}
+@media (max-width:700px){.hide-sm{display:none}table{min-width:560px}}
+
+.menu{position:fixed;z-index:20;min-width:240px;background:var(--panel);border:1px solid var(--border);border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:5px;font-size:13px}
+.menu .h{padding:6px 10px 4px;font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.menu button{display:flex;width:100%;gap:8px;align-items:center;border:0;background:none;text-align:left;padding:6px 10px;border-radius:6px;cursor:pointer}
+.menu button:hover:not(:disabled){background:var(--panel2)}
+.menu button:disabled{opacity:.4;cursor:not-allowed}
+.menu button.danger{color:var(--bad)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+.menu .note{font-size:12px;color:var(--muted);padding:4px 10px 6px;max-width:280px}
+.menu .prios{display:flex;gap:2px;padding:2px 6px 4px;flex-wrap:wrap}
+.menu .prios button{width:auto;padding:3px 7px;font-size:12px;border:1px solid var(--border)}
+.menu .prios button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+dialog{border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text);padding:20px;max-width:440px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 8px;font-size:16px;overflow-wrap:anywhere}
+dialog p{margin:0 0 6px;color:var(--muted)}
+dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:30;max-width:calc(100% - 32px)}
+#toast.show{opacity:1;transform:translateX(-50%)}
+footer{font-size:12px;color:var(--faint);text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 9h3l2-5 3 9 2-6 1 2h3"/></svg></span>LagScope</div>
+    <div id="status" class="status info"><span class="dot"></span><span id="statusText">Connecting…</span></div>
+    <div class="spacer"></div>
+    <div class="rewind" id="rewind" hidden>
+      <button class="btn sm" data-jump="-10">◀ 10s</button>
+      <button class="btn sm" data-jump="10">10s ▶</button>
+      <button class="btn sm primary" id="liveBtn">Back to live</button>
+    </div>
+    <button class="btn sm" id="themeBtn" title="Theme">◐ Auto</button>
+  </header>
+
+  <div class="banner" id="banner" hidden>Running without admin rights: some system processes can’t be inspected or controlled. Install LagScope as a service (<code>scripts\install.ps1</code>) for full access.</div>
+  <div class="banner" id="trayBanner" hidden>The LagScope tray helper isn’t running, so window titles and lag-spike notifications are off. Start it from the Start menu (LagScope).</div>
+
+  <section class="meters">
+    <div class="card meter" id="m-cpu"><div class="lbl">CPU <span class="pill"></span></div><div class="val"></div><div class="sub"></div><canvas></canvas></div>
+    <div class="card meter" id="m-mem"><div class="lbl">Memory in use <span class="pill"></span></div><div class="val"></div><div class="sub"></div><canvas></canvas></div>
+    <div class="card meter" id="m-pf"><div class="lbl">Disk paging <span class="pill"></span></div><div class="val"></div><div class="sub"></div><canvas></canvas></div>
+    <div class="card meter" id="m-dpc"><div class="lbl">Driver time (DPC/ISR) <span class="pill"></span></div><div class="val"></div><div class="sub"></div><canvas></canvas></div>
+  </section>
+
+  <section class="card timeline">
+    <div class="tl-head">
+      <h2>Last 10 minutes</h2>
+      <div class="legend"><span><i style="background:var(--accent)"></i>CPU</span><span><i style="background:var(--mem)"></i>Memory</span><span><i style="background:var(--bad-weak);outline:1px solid var(--bad)"></i>Lag spike</span></div>
+      <div class="spacer"></div>
+      <span class="faint" style="font-size:12px">Click or drag to rewind. Everything below then shows that moment</span>
+    </div>
+    <div class="tl-box"><canvas id="timeline"></canvas><div id="tip"></div></div>
+    <div class="events" id="events"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card panel-pad">
+      <h2 id="susTitle">Why is it slow?</h2>
+      <ol class="suspects" id="suspects"></ol>
+    </section>
+    <section class="card panel-pad">
+      <h2>Memory breakdown</h2>
+      <div class="membar" id="membar"></div>
+      <div class="memleg" id="memleg"></div>
+      <div id="memkv"></div>
+      <div class="topmem" id="topmem"></div>
+    </section>
+  </div>
+
+  <section class="card procs">
+    <div class="toolbar">
+      <input class="search" id="search" placeholder="Filter by name, title or PID…  ( / )" autocomplete="off">
+      <label class="chk"><input type="checkbox" id="groupChk" checked> Group by app</label>
+      <span class="muted" id="count" style="font-size:13px"></span>
+      <div class="spacer"></div>
+      <span class="kbd"><kbd>Del</kbd> kill · <kbd>S</kbd> suspend · <kbd>Esc</kbd> clear</span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer id="footer">LagScope · samples every second · keeps 10 minutes of history</footer>
+</div>
+
+<div class="menu" id="menu" hidden></div>
+<dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgB"></p><p class="faint" id="dlgN" style="font-size:12px"></p><div class="row"><button class="btn" id="dlgCancel">Cancel</button><button class="btn danger" id="dlgOk">Kill</button></div></dialog>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const HIST = 600;
+const PRIOS = ['Low', 'Below normal', 'Normal', 'Above normal', 'High'];
+const idx = T => ((T % HIST) + HIST) % HIST;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short = (s, n) => s && s.length > n ? s.slice(0, n - 1) + '…' : (s || '');
+const COLORS = ['#4285f4','#e8710a','#0e8a5f','#7b61ff','#d93fa0','#2b9bd6','#b0841a','#5c6bc0','#00897b','#c0392b','#607d8b','#8e44ad'];
+const colorFor = k => { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) | 0; return COLORS[Math.abs(h) % COLORS.length]; };
+
+/* ---------- access token: passed once in the URL fragment, then kept for this tab only ---------- */
+let token = null, pendingT = null;
+{
+  const m = location.hash.match(/token=([A-Za-z0-9_-]+)/);
+  const t = location.hash.match(/[#&]t=(\d+)/); // opened from a lag-spike notification: show that moment
+  if (t) pendingT = +t[1];
+  try {
+    if (m) { sessionStorage.setItem('lagscope-token', m[1]); }
+    token = m ? m[1] : sessionStorage.getItem('lagscope-token');
+  } catch { token = m ? m[1] : null; }
+  if (m || t) history.replaceState(null, '', location.pathname);
+}
+
+/* ---------- state ---------- */
+const series = {cpu:new Float32Array(HIST), mem:new Float32Array(HIST), hf:new Float32Array(HIST), dpc:new Float32Array(HIST), dpcMax:new Float32Array(HIST)};
+const slotTick = new Float64Array(HIST).fill(-1);
+const put = (T, p) => { const i = idx(T); slotTick[i] = T; for (const k in series) series[k][i] = p[k]; };
+const sv = (k, T) => slotTick[idx(T)] === T ? series[k][idx(T)] : null;
+let tick = 0, oldest = 0, info = {cores:0, memTotal:1, commitLimit:1, elevated:true, interactive:false, port:location.port};
+let events = [], liveView = null, pastView = null, viewTick = null, hoverTick = null;
+let conn = token ? 'connecting' : 'notoken';
+const state = {sort:'cpu', dir:-1, filter:'', group:true, sel:null, expanded:new Set()};
+const V = () => viewTick ?? tick;
+const view = () => viewTick == null ? liveView : (pastView || liveView);
+
+/* ---------- connection ---------- */
+let ws = null, retry = 0, lastViewReq = 0, viewReqTimer = null;
+const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+function connect(){
+  if (!token){ conn = 'notoken'; renderStatus(); return; }
+  ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onopen = () => { retry = 0; conn = 'open'; if (viewTick != null) send({type:'view', t:viewTick}); renderStatus(); };
+  ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  ws.onclose = async () => {
+    ws = null;
+    try {
+      const r = await fetch('/api/health', {headers:{'X-LagScope-Token':token}});
+      // Keep retrying slowly: a different copy of LagScope may have been holding the port.
+      if (r.status === 401){ conn = 'badtoken'; renderStatus(); setTimeout(connect, 5000); return; }
+    } catch {}
+    conn = 'down'; renderStatus();
+    setTimeout(connect, Math.min(5000, 500 * 2 ** retry++));
+  };
+}
+function onMsg(m){
+  if (m.type === 'hello'){
+    info = m.info; tick = m.tick; oldest = m.oldest; slotTick.fill(-1);
+    const s = m.series;
+    for (let i = 0; i < s.cpu.length; i++) put(s.start + i, {cpu:s.cpu[i], mem:s.mem[i], hf:s.hf[i], dpc:s.dpc[i], dpcMax:s.dpcMax[i]});
+    events = m.events;
+    $('#banner').hidden = info.elevated;
+    $('#footer').textContent = `LagScope service on 127.0.0.1:${info.port} · samples every second · keeps 10 minutes of history`;
+    renderLive();
+    if (pendingT != null){ const t = pendingT; pendingT = null; if (t >= oldest && t <= tick) setView(t); }
+  } else if (m.type === 'goto'){
+    if (m.t >= oldest && m.t <= tick) setView(m.t);
+  } else if (m.type === 'point'){
+    tick = m.tick; oldest = m.oldest; put(m.tick, m); events = m.events; info.tray = m.tray;
+    if (viewTick != null && viewTick < oldest) goLive();
+    renderLive();
+  } else if (m.type === 'view'){
+    if (m.empty) return;
+    if (m.live){ liveView = m; if (viewTick == null) renderView(); }
+    else if (viewTick != null && m.requested === viewTick){ pastView = m; renderView(); }
+  }
+}
+function renderLive(){
+  renderStatus(); drawTimeline(); renderEvents(); if (viewTick != null) renderCount();
+  // Only the installed service depends on the tray (in dev mode the service sees the desktop itself).
+  $('#trayBanner').hidden = info.interactive || info.tray !== false;
+}
+function renderView(){ renderStatus(); renderMeters(); renderEvents(); renderSuspects(); renderMemory(); if ($('#menu').hidden) renderTable(); }
+
+function setView(t){
+  t = Math.max(oldest, Math.min(tick, Math.round(t)));
+  if (tick - t < 2) return goLive();
+  viewTick = t;
+  clearTimeout(viewReqTimer);
+  const wait = Math.max(0, 120 - (performance.now() - lastViewReq));
+  viewReqTimer = setTimeout(() => { lastViewReq = performance.now(); send({type:'view', t:viewTick}); }, wait);
+  renderStatus(); drawTimeline(); renderEvents();
+}
+function goLive(){
+  clearTimeout(viewReqTimer);
+  viewTick = null; pastView = null; send({type:'live'});
+  renderStatus(); drawTimeline(); renderEvents(); if (liveView) renderView();
+}
+
+/* ---------- formatting ---------- */
+const fmtMB = mb => Math.abs(mb) >= 1024 ? (mb / 1024).toFixed(Math.abs(mb) >= 102400 ? 0 : 1) + ' GB' : Math.round(mb) + ' MB';
+const fmtAgo = s => s < 60 ? s + 's' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const fmtPct = v => (v < 10 ? v.toFixed(1) : Math.round(v)) + '%';
+const level = (v, w, b) => v >= b ? 'bad' : v >= w ? 'warn' : 'ok';
+const LVL = {ok:'Normal', warn:'High', bad:'Critical'};
+const evLabel = e => ({cpu:`CPU ${Math.round(e.peak)}%`, dpc:`Driver interrupts ${Math.round(e.peak)}% of a core`, disk:`Disk paging ${Math.round(e.peak)}/s`, memory:`Low memory · ${Math.round(e.peak)}% committed`})[e.cause] || e.cause;
+const evTag = e => ({cpu:'CPU', dpc:'DRIVER', disk:'DISK', memory:'MEMORY'})[e.cause] || '!';
+
+/* ---------- status, meters ---------- */
+function renderStatus(){
+  const el = $('#status'), tx = $('#statusText');
+  $('#rewind').hidden = viewTick == null;
+  const c = {notoken:['bad', 'No access token. Open LagScope from its Start-menu shortcut'],
+             badtoken:['bad', 'Access token rejected. Reopen LagScope from its Start-menu shortcut, or check that a second copy of LagScope isn’t using its port'],
+             down:['off', 'Can’t reach the LagScope service, retrying…'],
+             connecting:['info', 'Connecting…']}[conn];
+  if (c){ el.className = 'status ' + c[0]; tx.textContent = c[1]; return; }
+  if (viewTick != null){ el.className = 'status info'; tx.textContent = `Rewound to ${fmtAgo(tick - viewTick)} ago` + (pastView ? ` (${new Date(pastView.time).toLocaleTimeString()})` : ''); return; }
+  const cur = events.find(e => tick >= e.start && tick <= e.end + 1);
+  if (cur){ el.className = 'status bad'; tx.textContent = `Lagging now: ${evLabel(cur)} · ${cur.culprit}`; return; }
+  const last = events[events.length - 1];
+  if (last && tick - last.end < 120){ el.className = 'status warn'; tx.textContent = `Lag spike ${fmtAgo(tick - last.end)} ago · ${last.culprit}`; return; }
+  el.className = 'status ok'; tx.textContent = 'Running smoothly';
+}
+
+function meter(id, val, unit, sub, lv, key, max, color, t){
+  const m = $(id);
+  m.querySelector('.val').innerHTML = `${val}<small>${unit}</small>`;
+  m.querySelector('.sub').textContent = sub;
+  const pill = m.querySelector('.pill'); pill.className = 'pill ' + lv; pill.textContent = LVL[lv];
+  spark(m.querySelector('canvas'), key, t, 90, max, color);
+}
+function renderMeters(){
+  const v = view(); if (!v) return;
+  const s = v.sys, t = v.tick;
+  meter('#m-cpu', Math.round(s.cpu), '%', `${info.cores} logical cores · ${s.procCount} processes`, level(s.cpu, 70, 90), 'cpu', 100, css('--accent'), t);
+  meter('#m-mem', (s.inUse / 1024).toFixed(1), ` / ${Math.round(s.memTotal / 1024)} GB`, `Committed ${(s.commit / 1024).toFixed(1)} of ${Math.round(s.commitLimit / 1024)} GB`, level(s.inUse / s.memTotal * 100, 80, 90), 'mem', s.memTotal, css('--mem'), t);
+  meter('#m-pf', Math.round(s.hf), ' faults/s', 'Hard page faults: data read back from disk', level(s.hf, 500, 2000), 'hf', 0, css('--warn'), t);
+  meter('#m-dpc', s.dpc.toFixed(1), '%', `Worst core ${Math.round(s.dpcMax)}%. High values cause stutter`,
+    s.dpc >= 3 || s.dpcMax >= 25 ? 'bad' : s.dpc >= 1.5 || s.dpcMax >= 12 ? 'warn' : 'ok', 'dpc', 0, css('--bad'), t);
+}
+
+function setupCanvas(c){
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)){ c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
+  return [g, r.width, r.height];
+}
+function spark(c, key, t, n, max, color){
+  const [g, W, H] = setupCanvas(c);
+  const pts = [];
+  for (let T = t - n + 1; T <= t; T++){ const v = sv(key, T); if (v != null) pts.push([T, v]); }
+  if (pts.length < 2) return;
+  if (!max) max = Math.max(...pts.map(p => p[1])) * 1.15 || 1;
+  const X = T => (T - (t - n + 1)) / (n - 1) * W, Y = v => H - 2 - Math.min(1, v / max) * (H - 4);
+  g.beginPath(); pts.forEach(([T, v], i) => i ? g.lineTo(X(T), Y(v)) : g.moveTo(X(T), Y(v)));
+  g.strokeStyle = color; g.lineWidth = 1.5; g.stroke();
+  g.lineTo(X(pts[pts.length - 1][0]), H); g.lineTo(X(pts[0][0]), H); g.closePath();
+  g.globalAlpha = .15; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
+}
+
+/* ---------- timeline ---------- */
+const TL = {padL:34, padR:8, padT:16, padB:20};
+const winStart = () => tick - HIST + 1;
+const tlX = (T, W) => TL.padL + (T - winStart()) / (HIST - 1) * (W - TL.padL - TL.padR);
+const tlT = (x, W) => Math.round(winStart() + (x - TL.padL) / (W - TL.padL - TL.padR) * (HIST - 1));
+function drawTimeline(){
+  const c = $('#timeline'); const [g, W, H] = setupCanvas(c);
+  const ph = H - TL.padT - TL.padB, y = v => TL.padT + (1 - Math.min(100, v) / 100) * ph;
+  const muted = css('--faint');
+  g.font = '11px "Segoe UI", system-ui, sans-serif'; g.fillStyle = muted; g.strokeStyle = css('--border'); g.lineWidth = 1;
+  for (const v of [0, 50, 100]){ g.beginPath(); g.moveTo(TL.padL, y(v) + .5); g.lineTo(W - TL.padR, y(v) + .5); g.stroke(); g.textAlign = 'right'; g.fillText(v + '%', TL.padL - 6, y(v) + 4); }
+  g.textAlign = 'center';
+  for (let m = 10; m >= 0; m -= 2){ const T = tick - m * 60; g.fillText(m ? `−${m}m` : 'now', Math.min(W - 16, Math.max(TL.padL + 10, tlX(T, W))), H - 5); }
+  g.fillStyle = css('--bad-weak');
+  for (const e of events){ const x0 = tlX(e.start, W) - 1, x1 = tlX(e.end, W) + 1; g.fillRect(x0, TL.padT, Math.max(3, x1 - x0), ph); }
+  const line = (key, scale, color, fill) => {
+    let started = false, firstX = 0, lastX = 0;
+    g.beginPath();
+    for (let T = Math.max(oldest, winStart()); T <= tick; T++){
+      const v = sv(key, T); if (v == null){ continue; }
+      const xx = tlX(T, W), yy = y(v * scale);
+      if (!started){ g.moveTo(xx, yy); started = true; firstX = xx; } else g.lineTo(xx, yy);
+      lastX = xx;
+    }
+    if (!started) return;
+    g.strokeStyle = color; g.lineWidth = 1.5; g.stroke();
+    if (fill){ g.lineTo(lastX, y(0)); g.lineTo(firstX, y(0)); g.closePath(); g.globalAlpha = .18; g.fillStyle = color; g.fill(); g.globalAlpha = 1; }
+  };
+  line('cpu', 1, css('--accent'), true);
+  line('mem', 100 / (info.memTotal || 1), css('--mem'), false);
+  g.fillStyle = css('--bad'); g.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  let lastLbl = -1e9;
+  for (const e of events){ const lx = tlX((e.start + e.end) / 2, W); if (lx - lastLbl < 50) continue; lastLbl = lx; g.fillText(evTag(e), lx, TL.padT - 4); }
+  const cursor = (T, color, dash) => { const x = Math.round(tlX(T, W)) + .5; g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, TL.padT); g.lineTo(x, TL.padT + ph); g.stroke(); g.setLineDash([]); };
+  if (hoverTick != null) cursor(hoverTick, muted, [3, 3]);
+  if (viewTick != null) cursor(viewTick, css('--text'), []);
+}
+
+function renderEvents(){
+  const box = $('#events');
+  if (!events.length){ box.innerHTML = '<span class="faint" style="font-size:12px">No lag spikes in the last 10 minutes.</span>'; return; }
+  box.innerHTML = events.slice(-6).reverse().map(e => {
+    const act = viewTick != null && viewTick >= e.start && viewTick <= e.end;
+    return `<button class="ev${act ? ' active' : ''}" data-t="${e.peakTick}"><b>⚠ ${esc(evLabel(e))}</b><span>${esc(e.culprit)}</span><span class="faint">${fmtAgo(tick - e.peakTick)} ago</span></button>`;
+  }).join('');
+}
+
+/* ---------- suspects & memory ---------- */
+function renderSuspects(){
+  const v = view(); if (!v) return;
+  $('#susTitle').textContent = viewTick == null ? 'Why is it slow? (right now)' : `Why was it slow? (${fmtAgo(tick - v.tick)} ago)`;
+  const box = $('#suspects');
+  if (!v.suspects.length){ box.innerHTML = '<li class="healthy">✓ Nothing stands out. The system looks healthy.</li>'; return; }
+  box.innerHTML = v.suspects.map((s, i) => {
+    const sev = s.score > 40 ? 'high' : s.score > 15 ? 'med' : 'low';
+    let acts;
+    if (s.kind === 'driver') acts = `<button class="btn sm" data-cmd="driverinfo">What now?</button>`;
+    else if (s.kind === 'memory') acts = `<button class="btn sm" data-cmd="sortmem">Show memory users</button>`;
+    else {
+      const k = 'g|' + s.key;
+      acts = `<button class="btn sm" data-cmd="show" data-key="${esc(k)}">Show</button>` + (s.lockReason
+        ? `<button class="btn sm" disabled title="${esc(s.lockReason)}">🔒 Protected</button>`
+        : `<button class="btn sm" data-cmd="suspend" data-key="${esc(k)}">Suspend</button><button class="btn sm" data-cmd="kill" data-key="${esc(k)}">Kill</button>`);
+    }
+    return `<li class="sus ${sev}"><span class="rank">${i + 1}</span><div><div class="t">${esc(s.title)}</div><div class="why">${s.why.map(w => `<div>${esc(w)}</div>`).join('')}</div></div><div class="acts">${acts}</div></li>`;
+  }).join('');
+  holdHeight(box);
+}
+// Grow-only height so the page below doesn't jump up and down under the cursor every second.
+function holdHeight(el){
+  el.style.minHeight = '';
+  const h = el.offsetHeight, prev = +(el.dataset.h || 0);
+  if (h < prev) el.style.minHeight = prev + 'px'; else el.dataset.h = h;
+}
+
+function renderMemory(){
+  const v = view(); if (!v) return;
+  const s = v.sys, total = s.memTotal || 1;
+  const segs = [['In use', s.inUse, '--mem', .9], ['Modified', s.modified, '--warn', .9], ['Standby (cache)', s.standby, '--accent', .45], ['Free', s.free, '--faint', .35]];
+  $('#membar').innerHTML = segs.map(([n, val, c, o]) => `<i title="${n}: ${fmtMB(val)}" style="width:${val / total * 100}%;background:var(${c});opacity:${o}"></i>`).join('');
+  $('#memleg').innerHTML = segs.map(([n, val, c]) => `<span><span><i style="background:var(${c})"></i>${n}</span><b>${fmtMB(val)}</b></span>`).join('');
+  $('#memkv').innerHTML =
+    `<div class="kv"><span class="muted">Committed (RAM + page file)</span><b>${fmtMB(s.commit)} / ${fmtMB(s.commitLimit)}</b></div><div class="commitbar"><i style="width:${Math.min(100, s.commit / s.commitLimit * 100)}%"></i></div>` +
+    `<div class="kv"><span class="muted">Kernel paged pool</span><b>${fmtMB(s.pagedPool)}</b></div>` +
+    `<div class="kv"><span class="muted">Kernel non-paged pool</span><b>${fmtMB(s.nonPagedPool)}</b></div>`;
+  const tops = v.groups.slice().sort((a, b) => b.mem - a.mem).slice(0, 5), mx = tops[0]?.mem || 1;
+  $('#topmem').innerHTML = '<h2 style="margin-bottom:6px">Top memory users</h2>' + tops.map(g =>
+    `<div class="r"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.name)}</span><span class="b" style="width:${g.mem / mx * 100}%"></span><span>${fmtMB(g.mem)}</span></div>`).join('');
+}
+
+/* ---------- process table ---------- */
+const COLS = [['name', 'Name'], ['cpu', 'CPU'], ['trend', 'Last 60s', 'hide-sm'], ['mem', 'Memory'], ['grow', 'Δ 5 min'], ['io', 'Disk I/O', 'hide-sm'], ['hf', 'Faults/s', 'hide-sm'], ['pid', 'PID', 'hide-sm'], ['act', '']];
+const TIPS = {mem:'Private working set: RAM used only by this process', grow:'Change in memory over the last 5 minutes', io:'File and disk reads + writes', hf:'Hard page faults per second (reads from disk)'};
+function renderHead(){
+  $('#thead').innerHTML = COLS.map(([k, l, cls]) => {
+    const sortable = !['trend', 'act', 'pid'].includes(k), on = state.sort === k;
+    return `<th class="${cls || ''}${on ? ' sorted' : ''}" ${sortable ? `data-sort="${k}"` : ''} ${TIPS[k] ? `title="${TIPS[k]}"` : ''}>${l}${on ? `<span class="arr">${state.dir < 0 ? '▼' : '▲'}</span>` : ''}</th>`;
+  }).join('');
+}
+function trendSvg(arrs){
+  const n = 60, W = 70, H = 18, vals = new Array(n).fill(0);
+  for (const a of arrs) if (a) for (let i = 0; i < n; i++) vals[i] += a[i] || 0;
+  const mx = Math.max(10, ...vals);
+  const pts = vals.map((v, i) => `${(i / (n - 1) * W).toFixed(1)},${(H - 1 - v / mx * (H - 2)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" width="${W}" height="${H}"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.3"/></svg>`;
+}
+function cells(x, arrs, pid){
+  const hot = x.cpu >= 20, gr = x.grow;
+  const grTxt = Math.abs(gr) < 20 ? '<span class="faint">—</span>' : `<span class="${gr > 200 ? 'up' : gr < 0 ? 'down' : ''}">${gr > 0 ? '+' : '−'}${fmtMB(Math.abs(gr))}</span>`;
+  return `<td><div class="cpucell${hot ? ' hot' : ''}"><div class="cpubar"><i style="width:${Math.min(100, x.cpu)}%"></i></div><span>${fmtPct(x.cpu)}</span></div></td>
+    <td class="hide-sm">${trendSvg(arrs)}</td><td>${x.mem ? fmtMB(x.mem) : '<span class="faint">—</span>'}</td><td>${grTxt}</td>
+    <td class="hide-sm">${x.io >= .05 ? x.io.toFixed(1) + ' MB/s' : '<span class="faint">0</span>'}</td>
+    <td class="hide-sm">${x.hf >= 1 ? Math.round(x.hf) : '<span class="faint">0</span>'}</td>
+    <td class="hide-sm muted">${pid ?? ''}</td><td><button class="more" data-cmd="menu" title="Actions">⋯</button></td>`;
+}
+function badges(list, groupLock){
+  const real = list.filter(p => p.id !== 'interrupts');
+  const susp = real.length && real.every(p => p.suspended);
+  const lock = groupLock || real.some(p => p.lockReason);
+  const pr = real.length === 1 && real[0].prio && real[0].prio !== 'Normal' ? real[0].prio : '';
+  return (susp ? '<span class="badge susp">Suspended</span>' : '') + (lock ? '<span class="badge crit">🔒 Protected</span>' : '') + (pr ? `<span class="badge prio">${pr} priority</span>` : '');
+}
+function renderTable(){
+  const v = view(); if (!v){ $('#tbody').innerHTML = ''; return; }
+  const q = state.filter.trim().toLowerCase();
+  const match = (p, g) => !q || p.name.toLowerCase().includes(q) || (p.title || '').toLowerCase().includes(q) || String(p.pid) === q || g.name.toLowerCase().includes(q);
+  const key = state.sort, dir = state.dir;
+  const nameOf = x => x.procs ? x.name : x.name + ' ' + (x.title || '');
+  const cmp = (a, b) => key === 'name' ? dir * nameOf(a).localeCompare(nameOf(b)) : dir * (a[key] - b[key]);
+  let html = '', count = 0;
+  if (state.group){
+    const groups = v.groups.map(g => ({g, ps:g.procs.filter(p => match(p, g))})).filter(x => x.ps.length);
+    groups.sort((a, b) => cmp(a.g, b.g));
+    for (const {g, ps} of groups){
+      const k = 'g|' + g.key, open = state.expanded.has(g.key) || !!q;
+      count += ps.filter(p => p.id !== 'interrupts').length;
+      const susp = ps.every(p => p.suspended);
+      html += `<tr data-key="${esc(k)}" class="${state.sel === k ? 'sel ' : ''}${susp ? 'suspended' : ''}"><td class="name"><button class="caret${open ? ' open' : ''}" data-cmd="toggle">▶</button><span class="ico" style="background:${colorFor(g.key)}">${esc(g.name[0] || '?')}</span><b style="font-weight:600" title="${esc(g.path || '')}">${esc(g.name)}</b>${ps.length > 1 ? `<span class="cnt">${ps.length}</span>` : ''}${badges(ps, g.lockReason)}</td>${cells(g, ps.map(p => p.trend), ps.length === 1 ? ps[0].pid : '')}</tr>`;
+      if (open) for (const p of ps.slice().sort(cmp)) html += childRow(p, g, false);
+    }
+  } else {
+    const all = v.groups.flatMap(g => g.procs.filter(p => match(p, g)).map(p => ({p, g})));
+    all.sort((a, b) => cmp(a.p, b.p));
+    count = all.length;
+    for (const {p, g} of all) html += childRow(p, g, true);
+  }
+  $('#tbody').innerHTML = html || `<tr><td colspan="9" class="faint" style="text-align:center;padding:20px">${q ? `No processes match “${esc(state.filter)}”` : 'Waiting for data…'}</td></tr>`;
+  state.count = count;
+  renderCount();
+}
+function childRow(p, g, flat){
+  const k = 'p|' + p.id;
+  return `<tr data-key="${esc(k)}" class="${flat ? '' : 'child '}${state.sel === k ? 'sel ' : ''}${p.suspended ? 'suspended' : ''}"><td class="name" title="${esc(p.title)}">${flat ? `<span class="ico" style="background:${colorFor(g.key)}">${esc(g.name[0] || '?')}</span>` : ''}${esc(p.name)}${p.title ? `<span class="ttl">${esc(short(p.title, 80))}</span>` : ''}${badges([p])}</td>${cells(p, [p.trend], p.pid || '')}</tr>`;
+}
+function renderCount(){ $('#count').textContent = `${state.count ?? 0} processes` + (viewTick != null ? ` · as of ${fmtAgo(tick - viewTick)} ago` : ''); }
+
+/* ---------- actions (always applied to the process as it is now) ---------- */
+function descendants(v, id){
+  const all = v.groups.flatMap(g => g.procs), out = [], stack = [id];
+  while (stack.length){ const cur = stack.pop(); for (const p of all) if (p.parentId === cur){ out.push(p); stack.push(p.id); } }
+  return out;
+}
+function resolve(key){
+  const v = liveView; if (!v || !key) return null;
+  const bar = key.indexOf('|'), type = key.slice(0, bar), id = key.slice(bar + 1);
+  if (type === 'g'){
+    const g = v.groups.find(g => g.key === id);
+    if (!g) return {key, gone:true, label:'This app'};
+    const list = g.procs.filter(p => p.id !== 'interrupts');
+    return {key, isGroup:true, g, list, label:g.name, lock:g.lockReason || list.find(p => p.lockReason)?.lockReason || null, mem:list.reduce((s, p) => s + p.mem, 0), name:list[0]?.name || g.name};
+  }
+  for (const g of v.groups){
+    const p = g.procs.find(p => p.id === id);
+    if (p) return {key, isGroup:false, p, g, list:[p], desc:descendants(v, id), label:p.title ? `${p.name} (${short(p.title, 50)})` : p.name, lock:p.lockReason, mem:p.mem, name:p.name};
+  }
+  return {key, gone:true, label:'This process'};
+}
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 4000); }
+async function act(action, r, value){
+  const body = {action, id:r.isGroup ? null : r.p.id, group:r.isGroup ? r.g.key : null, value:value ?? null};
+  try {
+    const res = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json', 'X-LagScope-Token':token}, body:JSON.stringify(body)});
+    if (res.status === 401){ toast('The access token was rejected.'); return null; }
+    const j = await res.json();
+    if (action === 'locate' && j.ok && j.path && !j.opened){ try { await navigator.clipboard.writeText(j.path); } catch {} }
+    toast(j.message);
+    return j;
+  } catch { toast('Could not reach the LagScope service.'); return null; }
+}
+function suspendToggle(key){
+  const r = resolve(key);
+  if (!r || r.gone) return toast(`${r ? r.label : 'It'} is no longer running.`);
+  const resume = r.list.length && r.list.every(p => p.suspended);
+  if (!resume && r.lock) return toast(r.lock);
+  act(resume ? 'resume' : 'suspend', r);
+}
+let pendingKill = null;
+function askKill(key, withChildren){
+  const r = resolve(key);
+  if (!r || r.gone) return toast(`${r ? r.label : 'It'} is no longer running.`);
+  if (r.lock) return toast(r.lock);
+  const n = r.isGroup ? r.list.length : withChildren ? 1 + r.desc.length : 1;
+  const mem = r.isGroup ? r.mem : r.mem + (withChildren ? r.desc.reduce((s, p) => s + p.mem, 0) : 0);
+  pendingKill = {r, action:!r.isGroup && withChildren ? 'killChildren' : 'kill'};
+  $('#dlgT').textContent = n > 1 ? `Kill ${r.label} (${n} processes)?` : `Kill ${r.label}?`;
+  $('#dlgB').textContent = `This frees about ${fmtMB(mem)}. Unsaved work in this app will be lost.`;
+  $('#dlgN').textContent = r.isGroup ? 'Ends every process in this app, children first.' : `PID ${r.p.pid}` + (withChildren ? ` and ${r.desc.length} child process${r.desc.length === 1 ? '' : 'es'}` : '');
+  $('#dlgOk').textContent = n > 1 ? 'Kill all' : 'Kill';
+  $('#dlg').showModal(); $('#dlgOk').focus();
+}
+$('#dlgOk').onclick = async () => {
+  const k = pendingKill; $('#dlg').close(); pendingKill = null; if (!k) return;
+  const j = await act(k.action, k.r);
+  if (j && j.ok){ if (state.sel === k.r.key) state.sel = null; if (viewTick != null) goLive(); }
+};
+$('#dlgCancel').onclick = () => { pendingKill = null; $('#dlg').close(); };
+
+function openMenu(key, x, y){
+  const r = resolve(key); if (!r) return;
+  state.sel = key;
+  const m = $('#menu'), gone = !!r.gone, locked = !!r.lock, list = r.list || [];
+  const susp = list.length && list.every(p => p.suspended);
+  const pr = !r.isGroup && list[0] ? list[0].prio : '';
+  const kids = !r.isGroup && r.desc ? r.desc.length : 0;
+  m.innerHTML = `<div class="h">${esc(r.label)}</div>` +
+    (viewTick != null ? '<div class="note">You’re looking at the past. Actions apply to the process as it is now.</div>' : '') +
+    (gone ? '<div class="note">This is no longer running.</div>' : '') +
+    `<button data-m="suspend" ${gone || (locked && !susp) ? 'disabled' : ''}>${susp ? '▶ Resume' : '⏸ Suspend'}<span class="faint" style="margin-left:auto">S</span></button>` +
+    `<div class="note" style="padding-bottom:0">Priority</div><div class="prios">${PRIOS.map(p => `<button data-prio="${p}" class="${p === pr ? 'on' : ''}" ${gone || locked ? 'disabled' : ''}>${p}</button>`).join('')}</div>` +
+    `<hr><button data-m="locate" ${gone ? 'disabled' : ''}>📁 ${info.interactive || info.tray ? 'Open file location' : 'Copy file location'}</button><button data-m="search" ${gone ? 'disabled' : ''}>🔎 Search online</button><hr>` +
+    `<button data-m="kill" class="danger" ${gone || locked ? 'disabled' : ''}>✕ ${r.isGroup && list.length > 1 ? `Kill all ${list.length} processes` : 'Kill process'}<span class="faint" style="margin-left:auto">Del</span></button>` +
+    (kids ? `<button data-m="killtree" class="danger" ${gone || locked ? 'disabled' : ''}>✕ Kill process and ${kids} child${kids === 1 ? '' : 'ren'}</button>` : '') +
+    (locked ? `<div class="note">🔒 ${esc(r.lock)}</div>` : '');
+  m.hidden = false; m.dataset.key = key;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+  m.style.top = Math.max(8, y + h > innerHeight - 8 ? y - h : y) + 'px';
+  for (const tr of document.querySelectorAll('tbody tr.sel')) tr.classList.remove('sel');
+  document.querySelector(`tbody tr[data-key="${CSS.escape(key)}"]`)?.classList.add('sel');
+}
+const closeMenu = () => { if (!$('#menu').hidden){ $('#menu').hidden = true; if (liveView) renderTable(); } };
+$('#menu').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const key = $('#menu').dataset.key, r = resolve(key); closeMenu();
+  if (!r || r.gone) return;
+  if (b.dataset.prio) return act('priority', r, b.dataset.prio);
+  const m = b.dataset.m;
+  if (m === 'suspend') suspendToggle(key);
+  else if (m === 'kill') askKill(key, false);
+  else if (m === 'killtree') askKill(key, true);
+  else if (m === 'locate') act('locate', r);
+  else if (m === 'search') window.open('https://www.bing.com/search?q=' + encodeURIComponent(r.name + ' process'), '_blank', 'noopener');
+});
+
+/* ---------- input ---------- */
+document.addEventListener('click', e => {
+  if (!e.target.closest('#menu') && !e.target.closest('[data-cmd="menu"]')) closeMenu();
+  const cmd = e.target.closest('[data-cmd]');
+  const row = e.target.closest('tbody tr[data-key]');
+  if (cmd){
+    const c = cmd.dataset.cmd, key = cmd.dataset.key || row?.dataset.key;
+    if (c === 'toggle'){ const gk = key.slice(2); state.expanded.has(gk) ? state.expanded.delete(gk) : state.expanded.add(gk); state.sel = key; return renderTable(); }
+    if (c === 'menu'){ const rc = cmd.getBoundingClientRect(); return openMenu(key, rc.right - 240, rc.bottom + 4); }
+    if (c === 'show'){
+      state.sel = key; state.expanded.add(key.slice(2)); state.filter = ''; $('#search').value = ''; renderTable();
+      document.querySelector(`tr[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({block:'center', behavior:'smooth'}); return;
+    }
+    if (c === 'suspend') return suspendToggle(key);
+    if (c === 'kill') return askKill(key, false);
+    if (c === 'sortmem'){ state.sort = 'mem'; state.dir = -1; renderHead(); renderTable(); $('.procs').scrollIntoView({behavior:'smooth'}); return; }
+    if (c === 'driverinfo') return toast('Interrupt and DPC time is spent inside device drivers. Update or roll back GPU, network, audio and storage drivers first; LatencyMon can name the exact driver.');
+  }
+  if (row){ state.sel = row.dataset.key; for (const tr of document.querySelectorAll('tbody tr.sel')) tr.classList.remove('sel'); row.classList.add('sel'); }
+  const th = e.target.closest('th[data-sort]');
+  if (th){ const k = th.dataset.sort; state.dir = state.sort === k ? -state.dir : (k === 'name' ? 1 : -1); state.sort = k; renderHead(); renderTable(); }
+  const ev = e.target.closest('.ev'); if (ev) setView(+ev.dataset.t);
+  const j = e.target.closest('[data-jump]'); if (j) setView(V() + +j.dataset.jump);
+});
+document.addEventListener('contextmenu', e => { const row = e.target.closest('tbody tr[data-key]'); if (!row) return; e.preventDefault(); openMenu(row.dataset.key, e.clientX, e.clientY); });
+document.addEventListener('dblclick', e => {
+  const row = e.target.closest('tbody tr[data-key^="g|"]'); if (!row || e.target.closest('button')) return;
+  const gk = row.dataset.key.slice(2); state.expanded.has(gk) ? state.expanded.delete(gk) : state.expanded.add(gk); renderTable();
+});
+$('#liveBtn').onclick = goLive;
+$('#search').addEventListener('input', e => { state.filter = e.target.value; renderTable(); });
+$('#groupChk').addEventListener('change', e => { state.group = e.target.checked; renderTable(); });
+document.addEventListener('keydown', e => {
+  if ($('#dlg').open) return;
+  const typing = e.target.matches('input');
+  if (e.key === '/' && !typing){ e.preventDefault(); $('#search').focus(); return; }
+  if (e.key === 'Escape'){
+    closeMenu();
+    if (typing){ e.target.value = ''; state.filter = ''; e.target.blur(); renderTable(); }
+    else { state.sel = null; if (viewTick != null) goLive(); else renderTable(); }
+    return;
+  }
+  if (typing) return;
+  if (e.key === 'Delete' && state.sel) askKill(state.sel, false);
+  if ((e.key === 's' || e.key === 'S') && state.sel) suspendToggle(state.sel);
+  if (e.key === 'ArrowLeft' && viewTick != null) setView(viewTick - 1);
+  if (e.key === 'ArrowRight' && viewTick != null) setView(viewTick + 1);
+});
+
+const tlc = $('#timeline'), tip = $('#tip');
+let dragging = false;
+function tlPick(e){ const r = tlc.getBoundingClientRect(); return Math.max(oldest, Math.min(tick, tlT(e.clientX - r.left, r.width))); }
+tlc.addEventListener('pointermove', e => {
+  const T = tlPick(e); hoverTick = T;
+  if (dragging) setView(T); else drawTimeline();
+  const r = tlc.getBoundingClientRect(), ev = events.find(x => T >= x.start && T <= x.end);
+  const cpu = sv('cpu', T), mem = sv('mem', T);
+  tip.style.display = 'block'; tip.style.left = Math.max(90, Math.min(r.width - 90, e.clientX - r.left)) + 'px';
+  tip.innerHTML = `${tick - T ? fmtAgo(tick - T) + ' ago' : 'now'}` + (cpu != null ? ` · CPU ${Math.round(cpu)}% · Mem ${(mem / 1024).toFixed(1)} GB` : ' · no data') + (ev ? `<br>⚠ ${esc(evLabel(ev))} · ${esc(ev.culprit)}` : '');
+});
+tlc.addEventListener('pointerleave', () => { hoverTick = null; tip.style.display = 'none'; drawTimeline(); });
+tlc.addEventListener('pointerdown', e => { dragging = true; tlc.setPointerCapture(e.pointerId); setView(tlPick(e)); });
+tlc.addEventListener('pointerup', () => { dragging = false; });
+
+const THEMES = ['auto', 'light', 'dark'];
+let theme = 'auto';
+try { theme = localStorage.getItem('lagscope-theme') || 'auto'; } catch {}
+function applyTheme(){
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = theme;
+  $('#themeBtn').textContent = '◐ ' + theme[0].toUpperCase() + theme.slice(1);
+  try { localStorage.setItem('lagscope-theme', theme); } catch {}
+}
+const redraw = () => { drawTimeline(); renderMeters(); };
+$('#themeBtn').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; applyTheme(); redraw(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+addEventListener('resize', redraw);
+
+applyTheme();
+renderHead();
+renderStatus();
+drawTimeline();
+connect();
+</script>
+</body>
+</html>
