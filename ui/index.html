@@ -168,12 +168,15 @@ dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:30;max-width:calc(100% - 32px)}
 #toast.show{opacity:1;transform:translateX(-50%)}
 footer{font-size:12px;color:var(--faint);text-align:center;margin-top:16px}
+.demo-tag{font-size:12px;padding:3px 9px;border-radius:999px;border:1px dashed var(--faint);color:var(--muted)}
+.demo-tag[hidden]{display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
     <div class="brand"><span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 9h3l2-5 3 9 2-6 1 2h3"/></svg></span>LagScope</div>
+    <span class="pill demo-tag" id="demoTag" hidden>Demo · simulated data</span>
     <div id="status" class="status info"><span class="dot"></span><span id="statusText">Connecting…</span></div>
     <div class="spacer"></div>
     <div class="rewind" id="rewind" hidden>
@@ -253,9 +256,13 @@ const short = (s, n) => s && s.length > n ? s.slice(0, n - 1) + '…' : (s || ''
 const COLORS = ['#4285f4','#e8710a','#0e8a5f','#7b61ff','#d93fa0','#2b9bd6','#b0841a','#5c6bc0','#00897b','#c0392b','#607d8b','#8e44ad'];
 const colorFor = k => { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) | 0; return COLORS[Math.abs(h) % COLORS.length]; };
 
+/* ---------- demo mode: opened straight from disk, runs on simulated data from demo.js ---------- */
+const DEMO = location.protocol === 'file:';
+window.__lagscopeHash = location.hash;
+
 /* ---------- access token: passed once in the URL fragment, then kept for this tab only ---------- */
-let token = null, pendingT = null;
-{
+let token = DEMO ? 'demo' : null, pendingT = null;
+if (!DEMO) {
   const m = location.hash.match(/token=([A-Za-z0-9_-]+)/);
   const t = location.hash.match(/[#&]t=(\d+)/); // opened from a lag-spike notification: show that moment
   if (t) pendingT = +t[1];
@@ -359,7 +366,7 @@ function renderStatus(){
              down:['off', 'Can’t reach the LagScope service, retrying…'],
              connecting:['info', 'Connecting…']}[conn];
   if (c){ el.className = 'status ' + c[0]; tx.textContent = c[1]; return; }
-  if (viewTick != null){ el.className = 'status info'; tx.textContent = `Rewound to ${fmtAgo(tick - viewTick)} ago` + (pastView ? ` (${new Date(pastView.time).toLocaleTimeString()})` : ''); return; }
+  if (viewTick != null){ el.className = 'status info'; if (pastView) $('#susTitle').textContent = `Why was it slow? (${fmtAgo(tick - pastView.tick)} ago)`; tx.textContent = `Rewound to ${fmtAgo(tick - viewTick)} ago` + (pastView ? ` (${new Date(pastView.time).toLocaleTimeString()})` : ''); return; }
   const cur = events.find(e => tick >= e.start && tick <= e.end + 1);
   if (cur){ el.className = 'status bad'; tx.textContent = `Lagging now: ${evLabel(cur)} · ${cur.culprit}`; return; }
   const last = events[events.length - 1];
@@ -734,11 +741,16 @@ $('#themeBtn').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
 addEventListener('resize', redraw);
 
-applyTheme();
-renderHead();
-renderStatus();
-drawTimeline();
-connect();
+function boot(){
+  applyTheme(); renderHead(); renderStatus(); drawTimeline(); connect();
+  if (DEMO && window.__lagscopeDemoScene) setTimeout(window.__lagscopeDemoScene, 800);
+}
+if (DEMO){
+  $('#demoTag').hidden = false;
+  $('#footer').textContent = 'LagScope demo · simulated data · install the service to see your own PC';
+  const s = document.createElement('script'); s.src = 'demo.js'; s.onload = boot;
+  s.onerror = () => { conn = 'notoken'; boot(); }; document.body.appendChild(s);
+} else boot();
 </script>
 </body>
 </html>

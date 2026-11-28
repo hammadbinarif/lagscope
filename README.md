@@ -2,6 +2,8 @@
 
 **A Task Manager replacement for Windows that answers one question: why is my PC laggy right now, or a minute ago?**
 
+![LagScope while a Chrome tab pins the CPU: lag-spike banner, live meters, a 10-minute timeline of labelled spikes, ranked suspects and the app list](docs/screenshots/overview-dark.png)
+
 Task Manager shows a list of processes sorted by CPU. LagScope tells you *what is causing the lag*:
 
 - **"Why is it slow?"** ranks suspects with plain-language reasons: CPU hogs, memory leaks ("grew +1.2 GB in 5 min"),
@@ -21,8 +23,45 @@ The UI is a web page served on `127.0.0.1` only, opened in its own Edge app wind
 
 ---
 
+## Screenshots
+
+All screenshots use LagScope's built-in **demo mode**: simulated data, no real machine. To try it yourself without
+installing anything, clone the repo and open `ui/index.html` straight from disk in Edge or Chrome.
+
+### Rewind to the stutter you just felt
+
+The mouse froze for a moment, but CPU looks fine. Click the **DRIVER** spike on the timeline and LagScope shows that
+moment: 5.6% of all CPU time (39% of one core) went to device drivers. Task Manager never shows this.
+
+![Rewound to a driver-interrupt spike: the suspects panel blames device drivers (DPC/ISR) and explains the symptoms](docs/screenshots/rewind-driver.png)
+
+### Find out what thrashed the disk
+
+A **DISK** spike three minutes ago: the Windows Search indexer caused 2,400 hard page faults per second, which stalls
+every other app. The same panel also flags a dev server leaking memory (+642 MB in 5 minutes).
+
+![Rewound to a disk-paging spike: Search Indexer ranked first with hard faults and disk I/O, Node.js flagged for a memory leak](docs/screenshots/rewind-disk.png)
+
+### Apps, not a wall of processes
+
+Processes are grouped into apps, with 60-second trends, memory growth and hard faults. Every Chrome helper is labelled
+(Renderer, GPU process, Network Service) instead of eleven identical `chrome.exe` rows. One menu suspends the app,
+changes its priority, opens its file location or kills the whole tree.
+
+![Process table grouped by app with Chrome expanded and its actions menu open: suspend, priority, open file location, kill all 11 processes](docs/screenshots/actions-menu.png)
+
+### Kill with confidence
+
+Every kill says what it will free and what you will lose. Critical Windows processes are marked **Protected** and
+can't be killed by mistake.
+
+![Kill confirmation for Node.js: frees about 2.5 GB, ends every process in the app, children first](docs/screenshots/kill-confirm.png)
+
+---
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Requirements](#requirements)
 - [Install (quick)](#install-quick)
 - [Install step by step (for AI agents and scripted installs)](#install-step-by-step-for-ai-agents-and-scripted-installs)
@@ -282,8 +321,9 @@ shortcut. The Edge profile used by the LagScope window (`%LOCALAPPDATA%\LagScope
 | `src/LagScope.Service/` | The service: collector, history and lag detection, WebSocket + action API, static file host |
 | `src/LagScope.Tray/` | WinForms tray helper: icon, hotkey, notifications, window titles, Explorer |
 | `ui/index.html` | The web UI: one file, no dependencies, copied into the service's `wwwroot` at build |
-| `ui/prototype.html` | The original design prototype (simulated data, opens directly from disk) |
-| `scripts/` | `install.ps1`, `uninstall.ps1`, `verify.ps1` |
+| `ui/demo.js` | Demo mode: a simulated PC used when `ui/index.html` is opened from disk (`file://`). Never served by the service |
+| `docs/screenshots/` | README screenshots, captured from demo mode (see below) |
+| `scripts/` | `install.ps1`, `uninstall.ps1`, `verify.ps1`, `screenshots.ps1` (regenerates `docs/screenshots` from demo mode with headless Edge) |
 | `nuget.config` | Limits package sources to nuget.org |
 
 ### Run from source
